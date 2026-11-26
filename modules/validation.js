@@ -8,7 +8,16 @@ const { validationResult } = require('express-validator');
 function handleValidationErrors(req, res, next) {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
-    return res.status(400).json({ errors: errors.array() });
+    const details = errors.array().map(({ location, path, param, msg }) => ({
+      location,
+      field: path || param,
+      message: msg,
+    }));
+
+    return res.status(400).json({
+      message: 'Invalid request input',
+      errors: details,
+    });
   }
   next();
 }

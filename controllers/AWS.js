@@ -2,53 +2,48 @@
 const Scan = require('../models/Scan');
 const { validationResult } = require('express-validator');
 
+exports.saveAwsMockScan = async ({ accountId, scanId, findings, status = 'completed' }) => {
+    const scanToSave = new Scan({
+        type: 'aws',
+        accountId,
+        scanId,
+        status,
+        results: findings,
+        summary: {},
+    });
+    await scanToSave.validate();
+
+    return Scan.findOneAndUpdate(
+        { type: 'aws', accountId: scanToSave.accountId, scanId: scanToSave.scanId },
+        {
+            $set: {
+                scanId: scanToSave.scanId,
+                type: scanToSave.type,
+                status: scanToSave.status,
+                results: scanToSave.results,
+                summary: scanToSave.summary,
+            },
+        },
+        {
+            new: true,
+            upsert: true,
+            runValidators: true,
+            setDefaultsOnInsert: true,
+        }
+    );
+};
+
 exports.postScanAWS = async (req, res, next) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
         return res.status(400).json({ errors: errors.array() });
     }
 
-    const { accountId, scanId, findings, status = 'completed' } = req.body;
+    const { accountId, scanId } = req.body;
 
     try {
-        const scanToSave = new Scan({
-            type: 'aws',
-            accountId,
-            scanId,
-            status,
-            results: findings,
-            summary: {},
-        });
-        await scanToSave.validate();
-
-        const result = await Scan.findOneAndUpdate(
-            { type: 'aws', accountId: scanToSave.accountId, scanId: scanToSave.scanId },
-            {
-                $set: {
-                    scanId: scanToSave.scanId,
-                    type: scanToSave.type,
-                    status: scanToSave.status,
-                    results: scanToSave.results,
-                    summary: scanToSave.summary,
-                },
-            },
-            {
-                new: true,
-                upsert: true,
-                runValidators: true,
-                setDefaultsOnInsert: true,
-                includeResultMetadata: true,
-            }
-        );
-
-        const created = result.lastErrorObject?.updatedExisting === false;
-        console.log(created ? 'Create AWS scan' : 'Update AWS scan');
-        res.status(created ? 201 : 200).json({
-            message: created
-                ? 'Scan data created successfully'
-                : 'Scan data updated successfully',
-            data: result.value,
-        });
+        const savedScan = await exports.saveAwsMockScan(req.body);
+        res.status(201).json({ data: savedScan });
     } catch (error) {
         console.error('Error saving scan data:', error);
 

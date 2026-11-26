@@ -1,9 +1,9 @@
 'use strict';
 
 const express = require('express');
-const { body } = require('express-validator');
+const { body, param } = require('express-validator');
 
-const AWS = require('../controllers/AWS');
+const Scan = require('../controllers/Scan');
 const { handleValidationErrors } = require('../modules/validation');
 
 const router = express.Router();
@@ -12,34 +12,89 @@ const SEVERITIES = ['critical', 'high', 'medium', 'low', 'informational'];
 
 // Read endpoints
 
-router.get('/scans/:scanId', AWS.getScanAWS);
+router.get(
+  '/scans/:scanId',
+  param('scanId').isString().trim().notEmpty().withMessage('scanId is required'),
+  handleValidationErrors,
+  Scan.getScan
+);
 
 router.post(
   '/post/scan',
-  body('accountId')
+  body('aws').custom((value, { req }) => {
+    if (value === undefined && req.body?.docker === undefined) {
+      throw new Error('At least one of aws or docker must be provided');
+    }
+    return true;
+  }),
+  body('aws').optional().isObject().withMessage('aws must be an object when provided'),
+  body('aws.accountId')
+    .if((value, { req }) => req.body.aws !== undefined)
     .isString()
-    .withMessage('accountId must be a string')
+    .withMessage('aws.accountId must be a string')
     .matches(/^\d{12}$/)
-    .withMessage('accountId must be a 12-digit AWS account ID'),
-  body('scanId').isString().notEmpty().withMessage('scanId is required'),
-  body('status').optional().isIn(['pending', 'running', 'completed', 'failed'])
-    .withMessage('status must be pending, running, completed, or failed'),
-  body('findings').isArray().withMessage('findings must be an array'),
-  body('findings.*.id').isString().notEmpty().withMessage('finding id is required'),
-  body('findings.*.title').isString().notEmpty().withMessage('finding title is required'),
-  body('findings.*.severity')
+    .withMessage('aws.accountId must be a 12-digit AWS account ID'),
+  body('aws.scanId')
+    .if((value, { req }) => req.body.aws !== undefined)
+    .isString()
+    .notEmpty()
+    .withMessage('aws.scanId is required'),
+  body('aws.status')
+    .if((value, { req }) => req.body.aws !== undefined)
+    .optional()
+    .isIn(['pending', 'running', 'completed', 'failed'])
+    .withMessage('aws.status must be pending, running, completed, or failed'),
+  body('aws.findings')
+    .if((value, { req }) => req.body.aws !== undefined)
+    .isArray()
+    .withMessage('aws.findings must be an array'),
+  body('aws.findings.*.id')
+    .if((value, { req }) => req.body.aws !== undefined)
+    .isString()
+    .notEmpty()
+    .withMessage('finding id is required'),
+  body('aws.findings.*.title')
+    .if((value, { req }) => req.body.aws !== undefined)
+    .isString()
+    .notEmpty()
+    .withMessage('finding title is required'),
+  body('aws.findings.*.severity')
+    .if((value, { req }) => req.body.aws !== undefined)
     .toLowerCase()
     .isIn(SEVERITIES)
     .withMessage(`severity must be one of: ${SEVERITIES.join(', ')}`),
-  body('findings.*.service').isString().notEmpty().withMessage('finding service is required'),
-  body('findings.*.ruleId').isString().notEmpty().withMessage('finding ruleId is required'),
-  body('findings.*.status')
+  body('aws.findings.*.service')
+    .if((value, { req }) => req.body.aws !== undefined)
+    .isString()
+    .notEmpty()
+    .withMessage('finding service is required'),
+  body('aws.findings.*.ruleId')
+    .if((value, { req }) => req.body.aws !== undefined)
+    .isString()
+    .notEmpty()
+    .withMessage('finding ruleId is required'),
+  body('aws.findings.*.status')
+    .if((value, { req }) => req.body.aws !== undefined)
     .optional()
     .toLowerCase()
     .isIn(['active', 'resolved', 'suppressed'])
     .withMessage('status must be active, resolved, or suppressed'),
+  body('docker').optional().isObject().withMessage('docker must be an object when provided'),
+  body('docker.image')
+    .if((value, { req }) => req.body.docker !== undefined)
+    .isString()
+    .withMessage('docker.image must be a string')
+    .trim()
+    .notEmpty()
+    .withMessage('docker.image is required')
+    .matches(/^[a-zA-Z0-9][a-zA-Z0-9._/:@-]*$/)
+    .withMessage('docker.image must be a valid Docker image reference'),
+  body('docker.tool')
+    .if((value, { req }) => req.body.docker !== undefined)
+    .isIn(['trivy', 'grype'])
+    .withMessage('docker.tool must be trivy or grype'),
   handleValidationErrors,
-  AWS.postScanAWS
+  Scan.postScan
 );
 
 module.exports = router;

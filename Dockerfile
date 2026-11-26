@@ -39,6 +39,8 @@ COPY --chown=node:node . .
 RUN chown -R node:node /app
 
 ENV NODE_ENV=production
+ENV TRIVY_CACHE_DIR=/tmp/trivy-cache
+ENV GRYPE_DB_CACHE_DIR=/tmp/grype-cache
 USER node
 
 EXPOSE 8080

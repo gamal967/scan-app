@@ -131,8 +131,23 @@ exports.postScan = async (req, res, next) => {
       },
     });
 
-    if (dockerScan) Docker.startDockerScan(dockerScan);
-    if (repositoryScan) Repository.startRepositoryScan(repositoryScan);
+    void (async () => {
+      if (dockerScan) {
+        try {
+          await Docker.startDockerScan(dockerScan);
+        } catch (error) {
+          console.error(`Docker scan failed for ScanJob ${scanJob._id}:`, error.message);
+        }
+      }
+
+      if (repositoryScan) {
+        try {
+          await Repository.startRepositoryScan(repositoryScan);
+        } catch (error) {
+          console.error(`Repository scan failed for ScanJob ${scanJob._id}:`, error.message);
+        }
+      }
+    })();
   } catch (error) {
     if (scanJob) {
       const cleanupFailure = await cleanupFailedScanJob(scanJob._id);

@@ -44,6 +44,7 @@ async function executeDockerScan(scanId, image, tool) {
     const scan = await Scan.findById(scanId).select('jobId');
 
     try {
+        console.info(`[docker-scan] started scan=${scanId} job=${scan.jobId}`);
         await Scan.findByIdAndUpdate(scanId, { status: 'running' }, { runValidators: true });
         await refreshScanJob(scan.jobId);
 
@@ -69,9 +70,19 @@ async function executeDockerScan(scanId, image, tool) {
             },
             { new: true, runValidators: true }
         );
+        console.info(
+            `[docker-scan] completed scan=${scanId} summary=${JSON.stringify(summarizeDockerResults(tool, results))}`
+        );
         await refreshScanJob(scan.jobId);
     } catch (error) {
         const details = error.stderr?.toString().trim() || error.message || 'Docker scan failed';
+        console.error(`[docker-scan] failed scan=${scanId} job=${scan.jobId}`, {
+            message: error.message,
+            code: error.code,
+            signal: error.signal,
+            killed: error.killed,
+            stderr: error.stderr?.toString().trim().slice(0, 2000),
+        });
         try {
             await Scan.findByIdAndUpdate(
                 scanId,
@@ -106,9 +117,7 @@ exports.createDockerScan = async (image, tool, jobId) => {
     });
 };
 
-exports.startDockerScan = (scan) => {
-    void executeDockerScan(scan._id, scan.image, scan.tool);
-};
+exports.startDockerScan = (scan) => executeDockerScan(scan._id, scan.image, scan.tool);
 
 exports.postScanDocker = async (req, res, next) => {
     const { image, tool } = req.body;

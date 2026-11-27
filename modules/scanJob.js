@@ -18,7 +18,7 @@ exports.refreshScanJob = async (jobId) => {
     const finishedScans = completedScans + failedScans;
 
     let status = 'pending';
-    if (runningScans > 0) {
+    if (runningScans > 0 || (finishedScans > 0 && finishedScans < job.totalScans)) {
         status = 'running';
     } else if (finishedScans >= job.totalScans) {
         if (completedScans > 0 && failedScans > 0) status = 'partially_failed';

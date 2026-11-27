@@ -253,5 +253,5 @@ exports.createRepositoryScan = async (repoUrl, jobId) => {
 };
 
 exports.startRepositoryScan = (scan) => {
-    void executeRepositoryScan(scan._id, scan.repoUrl);
+    return executeRepositoryScan(scan._id, scan.repoUrl);
 };

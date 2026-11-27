@@ -170,6 +170,7 @@ async function executeRepositoryScan(scanId, repoUrl) {
         scan = await Scan.findById(scanId).select('jobId');
         if (!scan) return;
 
+        console.info(`[repository-scan] started scan=${scanId} job=${scan.jobId}`);
         await Scan.findByIdAndUpdate(scanId, { status: 'running' }, { runValidators: true });
         await refreshScanJob(scan.jobId);
 
@@ -202,6 +203,9 @@ async function executeRepositoryScan(scanId, repoUrl) {
             },
             { runValidators: true }
         );
+        console.info(
+            `[repository-scan] completed scan=${scanId} summary=${JSON.stringify(summarizeResults(results))}`
+        );
         await refreshScanJob(scan.jobId);
     } catch (error) {
         const details = error.stderr?.toString().trim() || error.message || 'Repository scan failed';
@@ -209,6 +213,14 @@ async function executeRepositoryScan(scanId, repoUrl) {
             console.error(`Failed to load repository scan ${scanId}:`, details);
             return;
         }
+
+        console.error(`[repository-scan] failed scan=${scanId} job=${scan.jobId}`, {
+            message: error.message,
+            code: error.code,
+            signal: error.signal,
+            killed: error.killed,
+            stderr: error.stderr?.toString().trim().slice(0, 2000),
+        });
 
         try {
             await Scan.findByIdAndUpdate(

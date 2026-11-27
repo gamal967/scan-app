@@ -4,6 +4,7 @@ const express = require('express');
 const { body, param } = require('express-validator');
 
 const Scan = require('../controllers/Scan');
+const Repository = require('../controllers/Repository');
 const { handleValidationErrors } = require('../modules/validation');
 
 const router = express.Router();
@@ -22,8 +23,12 @@ router.get(
 router.post(
   '/post/scan',
   body('aws').custom((value, { req }) => {
-    if (value === undefined && req.body?.docker === undefined) {
-      throw new Error('At least one of aws or docker must be provided');
+    if (
+      value === undefined &&
+      req.body?.docker === undefined &&
+      req.body?.repository === undefined
+    ) {
+      throw new Error('At least one of aws, docker, or repository must be provided');
     }
     return true;
   }),
@@ -93,6 +98,21 @@ router.post(
     .if((value, { req }) => req.body.docker !== undefined)
     .isIn(['trivy', 'grype'])
     .withMessage('docker.tool must be trivy or grype'),
+  body('repository')
+    .optional()
+    .isObject()
+    .withMessage('repository must be an object when provided'),
+  body('repository.repoUrl')
+    .if((value, { req }) => req.body.repository !== undefined)
+    .isString()
+    .withMessage('repository.repoUrl must be a string')
+    .bail()
+    .trim()
+    .notEmpty()
+    .withMessage('repository.repoUrl is required')
+    .bail()
+    .custom(Repository.isPublicRepositoryUrl)
+    .withMessage('Enter a valid public Git repository URL'),
   handleValidationErrors,
   Scan.postScan
 );

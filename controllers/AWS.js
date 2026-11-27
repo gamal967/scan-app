@@ -1,36 +1,42 @@
 
 const Scan = require('../models/Scan');
+const ScanJob = require('../models/ScanJob');
+const { refreshScanJob } = require('../modules/scanJob');
 const { validationResult } = require('express-validator');
 
-exports.saveAwsMockScan = async ({ accountId, scanId, findings, status = 'completed' }) => {
-    const scanToSave = new Scan({
+exports.saveAwsMockScan = async ({ accountId, scanId, findings, status = 'completed' }, jobId) => {
+    let job;
+    if (jobId) {
+        job = await ScanJob.findById(jobId);
+        if (!job) throw new Error(`ScanJob '${jobId}' not found`);
+    } else {
+        job = new ScanJob({
+            status: 'pending',
+            totalScans: 1,
+        });
+    }
+
+    const bySeverity = (findings || []).reduce((counts, finding) => {
+        const severity = String(finding.severity || 'unknown').toLowerCase();
+        counts[severity] = (counts[severity] || 0) + 1;
+        return counts;
+    }, {});
+
+    const scan = new Scan({
         type: 'aws',
+        jobId: job._id,
         accountId,
         scanId,
         status,
         results: findings,
-        summary: {},
+        summary: { findingCount: (findings || []).length, bySeverity },
     });
-    await scanToSave.validate();
 
-    return Scan.findOneAndUpdate(
-        { type: 'aws', accountId: scanToSave.accountId, scanId: scanToSave.scanId },
-        {
-            $set: {
-                scanId: scanToSave.scanId,
-                type: scanToSave.type,
-                status: scanToSave.status,
-                results: scanToSave.results,
-                summary: scanToSave.summary,
-            },
-        },
-        {
-            new: true,
-            upsert: true,
-            runValidators: true,
-            setDefaultsOnInsert: true,
-        }
-    );
+    await Promise.all([job.validate(), scan.validate()]);
+    if (!jobId) await job.save();
+    const savedScan = await scan.save();
+    await refreshScanJob(job._id);
+    return savedScan;
 };
 
 exports.postScanAWS = async (req, res, next) => {

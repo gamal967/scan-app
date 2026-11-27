@@ -3,12 +3,59 @@
 const mongoose = require('mongoose');
 const AWS = require('./AWS');
 const Docker = require('./Docker');
+const Repository = require('./Repository');
 const ScanModel = require('../models/Scan');
+const ScanJob = require('../models/ScanJob');
+
+async function cleanupFailedScanJob(jobId) {
+  try {
+    await ScanModel.deleteMany({ jobId });
+  } catch (error) {
+    return { step: 'delete scans', error };
+  }
+
+  try {
+    await ScanJob.findByIdAndDelete(jobId);
+  } catch (error) {
+    return { step: 'delete job', error };
+  }
+
+  return null;
+}
 
 exports.getScan = async (req, res, next) => {
   const { scanId } = req.params;
 
   try {
+    const scanJob = mongoose.isValidObjectId(scanId)
+      ? await ScanJob.findById(scanId)
+      : null;
+
+    if (scanJob) {
+      const scans = await ScanModel.find({ jobId: scanJob._id }).sort({ createdAt: 1 });
+      const report = {
+        jobId: scanJob._id,
+        status: scanJob.status,
+        totalScans: scanJob.totalScans,
+        completedScans: scanJob.completedScans,
+        failedScans: scanJob.failedScans,
+        scans,
+      };
+
+      if (scanJob.status === 'pending' || scanJob.status === 'running') {
+        return res.status(202).json({
+          message: 'Scan job is still in progress',
+          data: report,
+        });
+      }
+
+      await ScanModel.deleteMany({
+        jobId: scanJob._id,
+        status: { $in: ['completed', 'failed'] },
+      });
+      return res.json({ data: report, deleted: true });
+    }
+
     let scan = null;
 
     if (mongoose.isValidObjectId(scanId)) {
@@ -46,28 +93,57 @@ exports.getScan = async (req, res, next) => {
 };
 
 exports.postScan = async (req, res, next) => {
+  let scanJob;
+
   try {
+    const totalScans = Number(Boolean(req.body.aws))
+      + Number(Boolean(req.body.docker))
+      + Number(Boolean(req.body.repository));
+    scanJob = new ScanJob({
+      status: 'pending',
+      totalScans,
+    });
+    await scanJob.save();
+
     const awsScan = req.body.aws
-      ? await AWS.saveAwsMockScan(req.body.aws)
+      ? await AWS.saveAwsMockScan(req.body.aws, scanJob._id)
       : null;
     let dockerScan = null;
 
     if (req.body.docker) {
       dockerScan = await Docker.createDockerScan(
         req.body.docker.image,
-        req.body.docker.tool
+        req.body.docker.tool,
+        scanJob._id
       );
     }
 
-    res.status(dockerScan ? 202 : 201).json({
+    const repositoryScan = req.body.repository
+      ? await Repository.createRepositoryScan(req.body.repository.repoUrl, scanJob._id)
+      : null;
+
+    res.status(dockerScan || repositoryScan ? 202 : 201).json({
       data: {
+        jobId: scanJob._id,
         aws: awsScan,
         docker: dockerScan,
+        repository: repositoryScan,
       },
     });
 
     if (dockerScan) Docker.startDockerScan(dockerScan);
+    if (repositoryScan) Repository.startRepositoryScan(repositoryScan);
   } catch (error) {
-    next(error);
+    if (scanJob) {
+      const cleanupFailure = await cleanupFailedScanJob(scanJob._id);
+      if (cleanupFailure) {
+        console.error(
+          `Failed to clean up ScanJob ${scanJob._id} after scan creation failed (${cleanupFailure.step}):`,
+          cleanupFailure.error.message
+        );
+      }
+    }
+
+    return next(error);
   }
 };

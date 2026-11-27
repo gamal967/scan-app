@@ -13,9 +13,13 @@ function handleValidationErrors(req, res, next) {
       field: path || param,
       message: msg,
     }));
+    const hasRepositoryError = details.some((error) => error.field === 'repository'
+      || error.field.startsWith('repository.'));
 
     return res.status(400).json({
-      message: 'Invalid request input',
+      message: hasRepositoryError
+        ? 'Enter a valid public Git repository URL'
+        : 'Invalid request input',
       errors: details,
     });
   }

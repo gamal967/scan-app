@@ -30,4 +30,6 @@ const scanJobSchema = new mongoose.Schema(
     }
 );
 
+scanJobSchema.index({ createdAt: 1 }, { expireAfterSeconds: 3600 });
+
 module.exports = mongoose.model('ScanJob', scanJobSchema);

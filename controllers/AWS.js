@@ -70,18 +70,6 @@ exports.postScanAWS = async (req, res, next) => {
     }
 };
 
-// exports.getScansAWS = async (req, res, next) => {
-//     const includeResults = req.query.includeResults === 'true' || req.query.includeFindings === 'true';
-//     const projection = includeResults ? {} : { results: 0 };
-
-//     try {
-//         const scans = await Scan.find({ type: 'aws' }, projection).sort({ createdAt: -1 });
-//         res.json({ count: scans.length, data: scans });
-//     } catch (error) {
-//         console.error('Error fetching scans:', error);
-//         res.status(500).json({ message: 'Failed to fetch scans', error: error.message });
-//     }
-// };
 
 exports.getScanAWS = async (req, res, next) => {
     try {

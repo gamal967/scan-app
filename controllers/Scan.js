@@ -2,6 +2,7 @@
 
 const mongoose = require('mongoose');
 const AWS = require('./AWS');
+const EKS = require('./EKS');
 const Docker = require('./Docker');
 const Repository = require('./Repository');
 const ScanModel = require('../models/Scan');
@@ -67,6 +68,10 @@ exports.getScan = async (req, res, next) => {
     }
 
     if (!scan) {
+      scan = await ScanModel.findOne({ type: 'eks', scanId });
+    }
+
+    if (!scan) {
       return res.status(404).json({ message: `Scan '${scanId}' not found` });
     }
 
@@ -97,6 +102,7 @@ exports.postScan = async (req, res, next) => {
 
   try {
     const totalScans = Number(Boolean(req.body.aws))
+      + Number(Boolean(req.body.eks))
       + Number(Boolean(req.body.docker))
       + Number(Boolean(req.body.repository));
     scanJob = new ScanJob({
@@ -107,6 +113,9 @@ exports.postScan = async (req, res, next) => {
 
     const awsScan = req.body.aws
       ? await AWS.saveAwsMockScan(req.body.aws, scanJob._id)
+      : null;
+    const eksScan = req.body.eks
+      ? await EKS.saveEksMockScan(req.body.eks, scanJob._id)
       : null;
     let dockerScan = null;
 
@@ -126,6 +135,7 @@ exports.postScan = async (req, res, next) => {
       data: {
         jobId: scanJob._id,
         aws: awsScan,
+        eks: eksScan,
         docker: dockerScan,
         repository: repositoryScan,
       },

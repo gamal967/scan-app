@@ -178,7 +178,10 @@ async function executeRepositoryScan(scanId, repoUrl) {
             throw new Error('Enter a valid public Git repository URL');
         }
 
-        const scanEnv = { ...process.env };
+        const scanEnv = {
+            ...process.env,
+            TRIVY_CACHE_DIR: process.env.TRIVY_CACHE_DIR || '/tmp/trivy-cache',
+        };
         delete scanEnv.GITHUB_TOKEN;
         delete scanEnv.GITLAB_TOKEN;
 
@@ -248,6 +251,7 @@ exports.createRepositoryScan = async (repoUrl, jobId) => {
         type: 'repository',
         jobId: job._id,
         repoUrl,
+        tool: 'trivy',
         status: 'pending',
     });
 };

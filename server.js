@@ -16,6 +16,7 @@ const { body } = require('express-validator');
 const { handleValidationErrors } = require('./modules/validation');
 const scanRoutes = require('./routes/scan');
 const Scan = require('./models/Scan');
+const ScanJob = require('./models/ScanJob');
 
 const server = express();
 const PORT = process.env.PORT || 8080;
@@ -46,8 +47,8 @@ if (!mongoUri) {
 mongoose
   .connect(mongoUri, { serverSelectionTimeoutMS: 10000 })
   .then(async () => {
-    // Ensure the scan collection indexes exist before accepting requests.
-    await Scan.init();
+    // Ensure both collections' indexes exist before accepting requests.
+    await Promise.all([Scan.init(), ScanJob.init()]);
 
     console.log('Connected to MongoDB');
     server.listen(PORT, () => {

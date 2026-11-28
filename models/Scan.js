@@ -6,8 +6,8 @@ const scanSchema = new mongoose.Schema(
     // Scan type
     type: {
       type: String,
-      enum: ['aws', 'docker', 'repository'],
-      required: true,
+      enum: ['aws', 'docker', 'repository', 'eks'],
+      required: true
     },
 
     // ScanJob reference
@@ -47,18 +47,41 @@ const scanSchema = new mongoose.Schema(
       },
     },
 
-    // Docker only
+    // EKS only
+    clusterArn: {
+      type: String,
+      trim: true,
+      required: function () {
+        return this.type === 'eks';
+      },
+      validate: {
+        validator: function (value) {
+          return this.type === 'eks' || value == null;
+        },
+        message: 'Cluster ARN is only allowed for EKS scans',
+      },
+    },
+
+    // Docker & Repository only
     tool: {
       type: String,
       enum: ['trivy', 'grype'],
       required: function () {
-        return this.type === 'docker';
+        return ['docker', 'repository'].includes(this.type);
       },
       validate: {
         validator: function (value) {
-          return this.type === 'docker' || value == null;
+          if (this.type === 'docker') {
+            return ['trivy', 'grype'].includes(value);
+          }
+
+          if (this.type === 'repository') {
+            return value === 'trivy';
+          }
+
+          return value == null;
         },
-        message: 'Tool is only allowed for Docker scans',
+        message: 'Invalid tool for this scan type',
       },
     },
 
@@ -103,6 +126,8 @@ const scanSchema = new mongoose.Schema(
 scanSchema.index({ jobId: 1 });
 scanSchema.index({ accountId: 1 });
 scanSchema.index({ scanId: 1 }, { sparse: true });
+scanSchema.index({ clusterArn: 1 });
 scanSchema.index({ type: 1, createdAt: -1 });
+scanSchema.index({ createdAt: 1 }, { expireAfterSeconds: 3600 });
 
 module.exports = mongoose.model('Scan', scanSchema);

@@ -5,6 +5,7 @@ const AWS = require('./AWS');
 const EKS = require('./EKS');
 const Docker = require('./Docker');
 const Repository = require('./Repository');
+const UrlScan = require('./url');
 const ScanModel = require('../models/Scan');
 const ScanJob = require('../models/ScanJob');
 
@@ -104,7 +105,8 @@ exports.postScan = async (req, res, next) => {
     const totalScans = Number(Boolean(req.body.aws))
       + Number(Boolean(req.body.eks))
       + Number(Boolean(req.body.docker))
-      + Number(Boolean(req.body.repository));
+      + Number(Boolean(req.body.repository))
+      + Number(Boolean(req.body.url));
     scanJob = new ScanJob({
       status: 'pending',
       totalScans,
@@ -130,14 +132,18 @@ exports.postScan = async (req, res, next) => {
     const repositoryScan = req.body.repository
       ? await Repository.createRepositoryScan(req.body.repository.repoUrl, scanJob._id)
       : null;
+    const urlScan = req.body.url
+      ? await UrlScan.createUrlScan(req.body.url, scanJob._id)
+      : null;
 
-    res.status(dockerScan || repositoryScan ? 202 : 201).json({
+    res.status(dockerScan || repositoryScan || urlScan ? 202 : 201).json({
       data: {
         jobId: scanJob._id,
         aws: awsScan,
         eks: eksScan,
         docker: dockerScan,
         repository: repositoryScan,
+        url: urlScan,
       },
     });
 
@@ -155,6 +161,14 @@ exports.postScan = async (req, res, next) => {
           await Repository.startRepositoryScan(repositoryScan);
         } catch (error) {
           console.error(`Repository scan failed for ScanJob ${scanJob._id}:`, error.message);
+        }
+      }
+
+      if (urlScan) {
+        try {
+          await UrlScan.startUrlScan(urlScan);
+        } catch (error) {
+          console.error(`URL scan failed for ScanJob ${scanJob._id}:`, error.message);
         }
       }
     })();

@@ -3,12 +3,25 @@ FROM node:22-bookworm-slim
 ARG TARGETARCH=amd64
 ARG TRIVY_VERSION=0.76.2
 ARG GRYPE_VERSION=0.121.3
+ARG TESTSSL_VERSION=3.2.5
+ARG TESTSSL_SHA256=23bb53d50ae093b89631e9fff547c087f632bf35f7a3d7dc78dd4ffff56cd779
 
 WORKDIR /app
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl tar \
+    && apt-get install -y --no-install-recommends bash bsdextrautils ca-certificates curl openssl procps tar \
     && rm -rf /var/lib/apt/lists/*
+
+# Install a pinned testssl.sh release for URL scans.
+RUN set -eux; \
+    cd /tmp; \
+    curl -fsSLo testssl.tar.gz "https://github.com/testssl/testssl.sh/archive/refs/tags/v${TESTSSL_VERSION}.tar.gz"; \
+    echo "${TESTSSL_SHA256}  testssl.tar.gz" | sha256sum -c -; \
+    mkdir -p /opt/testssl; \
+    tar -xzf testssl.tar.gz --strip-components=1 -C /opt/testssl; \
+    ln -s /opt/testssl/testssl.sh /usr/local/bin/testssl; \
+    testssl -v; \
+    rm -f /tmp/testssl.tar.gz
 
 # Install the scanners in the app image so Docker scans work in hosted runtimes.
 RUN set -eux; \

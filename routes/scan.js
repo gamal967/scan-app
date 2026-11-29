@@ -5,6 +5,7 @@ const { body, param } = require('express-validator');
 
 const Scan = require('../controllers/Scan');
 const Repository = require('../controllers/Repository');
+const UrlScan = require('../controllers/url');
 const { handleValidationErrors } = require('../modules/validation');
 
 const router = express.Router();
@@ -28,9 +29,10 @@ router.post(
       value === undefined &&
       req.body?.eks === undefined &&
       req.body?.docker === undefined &&
-      req.body?.repository === undefined
+      req.body?.repository === undefined &&
+      req.body?.url === undefined
     ) {
-      throw new Error('At least one of aws, eks, docker, or repository must be provided');
+      throw new Error('At least one of aws, eks, docker, repository, or url must be provided');
     }
     return true;
   }),
@@ -175,6 +177,20 @@ router.post(
     .bail()
     .custom(Repository.isPublicRepositoryUrl)
     .withMessage('Enter a valid public Git repository URL'),
+  body('url')
+    .optional()
+    .isString()
+    .withMessage('url must be a string')
+    .bail()
+    .trim()
+    .notEmpty()
+    .withMessage('url is required')
+    .bail()
+    .isLength({ max: 2048 })
+    .withMessage('url must not exceed 2048 characters')
+    .bail()
+    .custom(UrlScan.isPublicUrl)
+    .withMessage('Enter a valid public HTTPS URL that resolves only to public IP addresses'),
   handleValidationErrors,
   Scan.postScan
 );

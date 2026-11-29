@@ -6,7 +6,7 @@ const scanSchema = new mongoose.Schema(
     // Scan type
     type: {
       type: String,
-      enum: ['aws', 'docker', 'repository', 'eks'],
+      enum: ['aws', 'docker', 'repository', 'eks', 'url'],
       required: true
     },
 
@@ -62,12 +62,38 @@ const scanSchema = new mongoose.Schema(
       },
     },
 
+    // URL domain scan
+    url: {
+      type: String,
+      trim: true,
+      required: function () {
+        return this.type === 'url';
+      },
+      validate: {
+        validator: function (value) {
+          if (this.type !== 'url') return value == null;
+          if (typeof value !== 'string') return false;
+
+          try {
+            const parsedUrl = new URL(value);
+            return ['http:', 'https:'].includes(parsedUrl.protocol)
+              && Boolean(parsedUrl.hostname)
+              && !parsedUrl.username
+              && !parsedUrl.password;
+          } catch {
+            return false;
+          }
+        },
+        message: 'A valid HTTP or HTTPS URL is required for URL scans',
+      },
+    },
+
     // Docker & Repository only
     tool: {
       type: String,
-      enum: ['trivy', 'grype'],
+      enum: ['trivy', 'grype', 'testssl'],
       required: function () {
-        return ['docker', 'repository'].includes(this.type);
+        return ['docker', 'repository', 'url'].includes(this.type);
       },
       validate: {
         validator: function (value) {
@@ -77,6 +103,10 @@ const scanSchema = new mongoose.Schema(
 
           if (this.type === 'repository') {
             return value === 'trivy';
+          }
+
+          if (this.type === 'url') {
+            return value === 'testssl';
           }
 
           return value == null;

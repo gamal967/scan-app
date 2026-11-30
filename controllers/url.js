@@ -2,6 +2,7 @@
 
 const dns = require('node:dns').promises;
 const { execFile } = require('node:child_process');
+const fsSync = require('node:fs');
 const fs = require('node:fs/promises');
 const net = require('node:net');
 const os = require('node:os');
@@ -155,6 +156,19 @@ function getTestsslEnvironment() {
     return scanEnv;
 }
 
+function getTestsslBinary() {
+    if (process.env.TESTSSL_BIN) return process.env.TESTSSL_BIN;
+
+    // Support the common local clone path while keeping the Docker PATH fallback.
+    const localBinary = path.join(os.homedir(), 'testssl.sh', 'testssl.sh');
+    try {
+        fsSync.accessSync(localBinary, fsSync.constants.X_OK);
+        return localBinary;
+    } catch {
+        return 'testssl';
+    }
+}
+
 async function executeUrlScan(scanId, url) {
     let scan;
     let outputDirectory;
@@ -175,12 +189,12 @@ async function executeUrlScan(scanId, url) {
         const pinnedAddress = resolvedTarget.family === 6
             ? `[${resolvedTarget.address}]`
             : resolvedTarget.address;
-        const binary = process.env.TESTSSL_BIN || 'testssl';
+        const binary = getTestsslBinary();
 
         await execFileAsync(
             binary,
             [
-                '--jsonfile-pretty', reportPath,
+                '--jsonfile', reportPath,
                 '--ip', pinnedAddress,
                 '--nodns', 'none',
                 resolvedTarget.target,

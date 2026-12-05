@@ -53,7 +53,7 @@ exports.getScan = async (req, res, next) => {
 
       await ScanModel.deleteMany({
         jobId: scanJob._id,
-        status: { $in: ['completed', 'failed'] },
+        status: { $in: [ 'failed'] },
       });
       return res.json({ data: report, deleted: true });
     }
@@ -85,7 +85,7 @@ exports.getScan = async (req, res, next) => {
 
     const deletedScan = await ScanModel.findOneAndDelete({
       _id: scan._id,
-      status: { $in: ['completed', 'failed'] },
+      status: { $in: ['failed'] },
     });
 
     if (!deletedScan) {
